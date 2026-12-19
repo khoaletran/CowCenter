@@ -1,7 +1,7 @@
 import http from "node:http";
 import { readFile } from "node:fs/promises";
 import { createRooms } from "./rooms.mjs";
-const { api, tick } = createRooms();
+const { api, tick, watch, notify } = createRooms();
 setInterval(tick, 200);
 const aliases = {
   "utils/SkeletonUtils.js": "three/examples/jsm/utils/SkeletonUtils.js",
@@ -23,7 +23,24 @@ http
         }
         res.setHeader("Content-Type", "application/json");
         try {
-          res.end(JSON.stringify(api(JSON.parse(data))));
+          const request = JSON.parse(data);
+          const result = api(request);
+          if (request.op === "poll" && request.wait === true) {
+            const cancel = watch(request, result, () => {
+              if (res.destroyed) return;
+              try {
+                res.end(JSON.stringify(api(request)));
+              } catch (error) {
+                res.end(JSON.stringify({ error: error.message }));
+              }
+            });
+            if (cancel) {
+              res.once("close", cancel);
+              return;
+            }
+          }
+          res.end(JSON.stringify(result));
+          if (request.op !== "poll") notify(result.code ?? request.code);
         } catch (e) {
           res.end(JSON.stringify({ error: e.message }));
         }

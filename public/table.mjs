@@ -169,6 +169,7 @@ export function createTable(lounge, chairAsset, cardAsset) {
     chair.position.set(x, 0, z);
     chair.rotation.y = z > 0 ? Math.PI : -Math.sign(x) * 1.19;
   }
+  let lastFrame;
   let lens = 0;
   let pointer = 0,
     pan = 0;
@@ -237,7 +238,12 @@ export function createTable(lounge, chairAsset, cardAsset) {
       controls(camera);
       camera.updateProjectionMatrix();
       camera.updateMatrixWorld();
-      const active = document.querySelector(".seat.active");
+      const active =
+        document.querySelector(`.seat[data-player="${fx.focus}"]`) ??
+        document.querySelector(".seat.active");
+      const [focusX, focusZ] = places[+(active?.classList[1][1] ?? 0)];
+      const dt = lastFrame && t ? (t - lastFrame) / 1000 : 1;
+      lastFrame = t;
       const celebrating = !!document.querySelector(".seat.champion");
       const finale =
         celebrating && t ? Math.max(0, performance.now() - fx.wonAt) : 0;
@@ -247,14 +253,15 @@ export function createTable(lounge, chairAsset, cardAsset) {
         const winner = el.classList.contains("champion");
 
         let [x, z] = places[slot],
-          m = models[i],
+          player = +el.dataset.player,
+          m = models[player],
           dead = el.classList.contains("dead");
         if (m.parent !== world) world.add(m);
         const cheer = celebrating && !winner && !!slot;
         m.visible = cheer || (!dead && (slot !== 0 || winner || lens < 0.16));
         if (!slot) chairs[0].visible = lens < 0.16;
         const jump = winner ? Math.abs(Math.sin(t * 0.006)) : 0;
-        m.userData.response = fx.victim === i ? play : 0;
+        m.userData.response = fx.victim === player ? play : 0;
         m.userData.grip = Math.max(
           0,
           (4 - (fx.counts?.[+el.dataset.player] ?? +el.dataset.count)) / 4,
@@ -264,7 +271,7 @@ export function createTable(lounge, chairAsset, cardAsset) {
           slot || winner ? (0.36 + 0.25 * portrait) * (1 - lens) : 0;
         m.userData.curious = el.querySelector(".aim")
           ? 1
-          : fx.actor >= 0 && fx.actor !== i
+          : fx.actor >= 0 && fx.actor !== player
             ? 0.45
             : 0;
         m.userData.fright = fx.fear || 0;
@@ -288,7 +295,7 @@ export function createTable(lounge, chairAsset, cardAsset) {
                 0.12 * Math.abs(Math.sin(t * 0.007 + i))
               : 0) +
             0.61 * Math.sin(Math.PI * climb) -
-            (fx.out === i ? 1.87 * fx.drop : 0),
+            (fx.out === player ? 1.87 * fx.drop : 0),
           z * (1 - climb) + 0.61 * climb,
         );
         m.rotation.set(
@@ -298,25 +305,24 @@ export function createTable(lounge, chairAsset, cardAsset) {
             : !slot
               ? Math.PI
               : -Math.sign(x) * (five && z < 0 ? 0.33 : 0.815),
-          fx.out === i ? fx.drop * 1.08 : 0,
+          fx.out === player ? fx.drop * 1.08 : 0,
         );
-        let hit = actor === i ? play : 0;
-        pose(
-          m,
-          i,
-          t,
-          !winner,
-          el === active,
-          hit,
-          active === el
-            ? 0
-            : Math.sign(x) * 0.115 -
-                T.MathUtils.clamp(
-                  (x - places[+(active?.classList[1][1] ?? 0)][0]) * 0.033,
-                  -0.168,
-                  0.168,
-                ),
-        );
+        // Convert the direction to the active seat into local yaw. Share large
+        // turns between the head and body to keep the neck in a natural range.
+        const watching = !celebrating && !dead && active && active !== el;
+        const delta = Math.atan2(focusX - x, focusZ - z) - m.rotation.y;
+        const aim = watching ? Math.atan2(Math.sin(delta), Math.cos(delta)) : 0;
+        const yaw = (m.userData.yaw = T.MathUtils.damp(
+          m.userData.yaw ?? aim,
+          aim,
+          9,
+          dt,
+        ));
+        const neck = T.MathUtils.clamp(yaw * 0.72, -1.04, 1.04);
+        m.rotation.y += yaw - neck;
+        if (watching) m.userData.tilt *= 0.28;
+        let hit = actor === player ? play : 0;
+        pose(m, i, t, !winner, el === active, hit, neck);
         if (winner) fx.champion = m;
         if (!slot) continue;
         let fan = fans[slot];
@@ -353,6 +359,7 @@ export function createTable(lounge, chairAsset, cardAsset) {
       }
     },
     reset() {
+      lastFrame = undefined;
       fans.forEach((f) => f.removeFromParent());
     },
   };

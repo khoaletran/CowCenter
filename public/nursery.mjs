@@ -142,7 +142,7 @@ export function finishRoom(world, room, seat) {
     bottom: -6,
   });
   sun.shadow.mapSize.setScalar(
-    Math.min(innerWidth, innerHeight) > 520 ? 2048 : 1024,
+    Math.min(innerWidth, innerHeight) > 520 ? 1536 : 768,
   );
   sun.shadow.normalBias = 0.021;
   sun.shadow.bias = -0.00028;

@@ -225,6 +225,7 @@ export async function stage({ world, camera }, loader, master) {
       d.few = next.remaining <= 5;
       g = next;
       self = i;
+      d.focus = next.turn;
       d.actor = -1;
       d.victim = -1;
       d.out = -1;
@@ -241,7 +242,7 @@ export async function stage({ world, camera }, loader, master) {
       d.out = d.victim = -1;
       d.actor = -1;
     },
-    play(e, i, sound) {
+    play(e, i, sound, online = false) {
       if (!g || reduce.matches || document.hidden) return Promise.resolve();
       self = i;
       const steps = [];
@@ -252,11 +253,16 @@ export async function stage({ world, camera }, loader, master) {
       if (e.saved) steps.push([1, 1600]);
       if (e.insert) steps.push(["insert", 800]);
       let duration = steps.reduce((v, s) => v + s[1], 0);
+      if (online) {
+        const speed = Math.min(0.55, (e.boom ? 1450 : 900) / duration);
+        for (const step of steps) step[1] *= speed;
+        duration = steps.reduce((total, step) => total + step[1], 0);
+      }
       d.counts = [...e.before];
       d.reach = e.card == null && e.draw ? "draw" : "play";
-      d.actor = e.model;
+      d.actor = e.actor;
       d.actionTime = performance.now();
-      d.victim = e.target != null ? g.players[e.target].id : -1;
+      d.victim = e.target ?? -1;
       return new Promise((done) => {
         run = {
           e,
@@ -274,7 +280,7 @@ export async function stage({ world, camera }, loader, master) {
       if (!g) return;
       const t = reduce.matches ? 0 : now;
       const mine = g.turn === self && !g.pending && g.winner === null;
-      let turn = g.turn,
+      let turn = run?.e.actor ?? g.turn,
         direction = g.direction;
       const { width, height } = camera.userData.viewport;
       seats[0].z = width < height ? 2.93 : 3.35;
@@ -630,7 +636,7 @@ export async function stage({ world, camera }, loader, master) {
                 const f = (v - 0.71) / 0.29;
                 o.visible = false;
                 cue(0.75, 76);
-                d.out = e.model;
+                d.out = e.actor;
                 d.drop = f;
                 d.actionTime = now - 800 * f;
                 wool.forEach((m, j) => {
@@ -671,6 +677,7 @@ export async function stage({ world, camera }, loader, master) {
         }
         if ((now - start) / duration > 0.84) turn = e.next;
       }
+      d.focus = turn;
       if (seat !== slot(turn) || lastPortrait !== portrait) {
         origin = angle;
         const nextAngle = (

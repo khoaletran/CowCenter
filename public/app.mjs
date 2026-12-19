@@ -73,18 +73,8 @@ function remember() {
   localStorage.setItem("cow.id", selected);
   localStorage.setItem("cow.name", nickname);
 }
-function available() {
-  return ids
-    .map((_, i) => i)
-    .filter((id) =>
-      editing
-        ? !state.order.some((v, j) => j !== state.i && v === id)
-        : !invitation?.taken.includes(id),
-    );
-}
 function menu() {
-  const free = available();
-  if (!free.includes(selected)) selected = free[0];
+  if (!ids[selected]) selected = 0;
   const actions = editing
     ? "<div class=actions><button class=primary data-op=profile>Lưu thay đổi</button><button data-op=cancelEdit>Hủy</button></div>"
     : `<div class=actions>${invitation ? "<button class=primary data-op=join>Tham gia</button><button data-op=back>Quay lại</button>" : "<button class=primary data-op=quick>▶ Chơi ngay</button><button data-op=solo>Chơi với bot</button><button data-op=create>＋ Tạo phòng</button><button data-op=enter>Vào phòng</button>"}</div>`;
@@ -92,11 +82,11 @@ function menu() {
   main.innerHTML = `<h1>Bàn Bông <span>Bùm!</span></h1>
  ${editing || invitation ? `<h2>Phòng ${(state || invitation).code}</h2>` : ""}
  <section class=carousel aria-label="Chọn nhân vật">
- <button data-step="-1" aria-label="Nhân vật trước" ${free.length === 1 ? "disabled" : ""}>‹</button>
+ <button data-step="-1" aria-label="Nhân vật trước">‹</button>
  <div class="model selected">${fig(selected)}<b aria-live=polite>${names[selected]}</b></div>
- <button data-step="1" aria-label="Nhân vật sau" ${free.length === 1 ? "disabled" : ""}>›</button>
+ <button data-step="1" aria-label="Nhân vật sau">›</button>
  </section>
- <div class=portraits>${ids.map((id, j) => `<button data-pick="${j}" aria-label="${names[j]}" aria-pressed="${selected === j}" ${free.includes(j) ? "" : "disabled"}><img alt="" src="${j === 4 ? "sua" : id}.png"></button>`).join("")}</div>
+ <div class=portraits>${ids.map((id, j) => `<button data-pick="${j}" aria-label="${names[j]}" aria-pressed="${selected === j}"><img alt="" src="${j === 4 ? "sua" : id}.png"></button>`).join("")}</div>
  <label class=identity>Tên của bạn<input id=nickname maxlength=16 autocomplete=nickname placeholder="${names[selected]}" spellcheck=false><span aria-hidden=true>✎</span></label>
  ${actions}`;
   const field = $("#nickname");
@@ -115,19 +105,7 @@ function menu() {
 function render() {
   let { g, order, i, code } = state;
   if (!g) {
-    if (editing) {
-      const free = available();
-      if (!free.includes(selected)) {
-        selected = order[i];
-        menu();
-        toast("Bạn khác vừa chọn nhân vật này");
-      }
-      for (const button of main.querySelectorAll("[data-pick]"))
-        button.disabled = !free.includes(+button.dataset.pick);
-      for (const button of main.querySelectorAll("[data-step]"))
-        button.disabled = free.length === 1;
-      return;
-    }
+    if (editing) return;
     main.className = "lobby";
     if (state.quick) {
       main.innerHTML = `<h2>Đang ghép trận · ${order.length}/5</h2>
@@ -207,7 +185,8 @@ installDrag(main, choose, clear, play);
 async function present(prior, data, e) {
   if (!fx || !data.g || !prior?.g || data.g.version <= prior.g.version) return;
   let events = data.g.events.filter((x) => x.version > prior.g.version);
-  if (!events.length) return;
+  // The reply includes the full state. Catch up directly after a network stall.
+  if (!events.length || events.length > 1 || data.g.event == null) return;
   busy = true;
   clear();
   main.inert = true;
@@ -238,7 +217,7 @@ async function present(prior, data, e) {
         !event.boom
           ? actor.hand.at(-1)
           : undefined;
-      await fx.play({ ...event, reveal, model: actor.id }, data.i, ping);
+      await fx.play({ ...event, reveal }, data.i, ping, !data.solo);
     }
   } finally {
     main.inert = false;
@@ -254,6 +233,7 @@ async function api(op, more = {}) {
   try {
     let res = await fetch("/api", {
       method: "POST",
+      signal: AbortSignal.timeout?.(12000),
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({
         op,
@@ -264,11 +244,13 @@ async function api(op, more = {}) {
         code: state?.code,
         token: state?.token,
         version: state?.g?.version,
+        wait: op === "poll" && !!prior?.g,
+        hostIndex: prior?.hostIndex,
         ...more,
       }),
     });
     let data = await res.json();
-    if (epoch !== e || (op === "poll" && prior !== state)) return;
+    if (epoch !== e || (op === "poll" && (busy || prior !== state))) return;
     if (data.left) {
       leave();
       return;
@@ -286,8 +268,6 @@ async function api(op, more = {}) {
     if (op === "inspect") {
       invitation = data;
       d.close();
-      if (data.taken.includes(selected))
-        selected = ids.findIndex((_, j) => !data.taken.includes(j));
       menu();
       return;
     }
@@ -439,14 +419,10 @@ document.onclick = async (e) => {
   }
   if (op === "profile") api(op);
   if (pick !== undefined || b.dataset.step) {
-    const free = available();
     selected =
       pick !== undefined
         ? +pick
-        : free[
-            (free.indexOf(selected) + Number(b.dataset.step) + free.length) %
-              free.length
-          ];
+        : (selected + Number(b.dataset.step) + ids.length) % ids.length;
     if (!editing) remember();
     menu();
     main
@@ -504,9 +480,14 @@ document.onclick = async (e) => {
       "<h2>Gần nhất</h2>" + state.g.log.map((x) => "<p>" + x + "</p>").join(""),
     );
 };
-setInterval(() => {
-  if (state) api("poll");
-}, 500);
+async function poll() {
+  const start = performance.now();
+  const watching = state?.g?.winner === null;
+  if (state && !busy) await api("poll");
+  const delay = watching ? 150 : 500;
+  setTimeout(poll, Math.max(40, delay - (performance.now() - start)));
+}
+poll();
 menu();
 let invite = new URLSearchParams(location.search).get("room");
 if (invite) {

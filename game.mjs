@@ -13,13 +13,22 @@ const decks = {
   4: [3, 6, 4, 5, 3, 5, 2, 2, 4, 4, 2],
   5: [4, 7, 5, 6, 5, 6, 2, 3, 5, 5, 2],
 };
+export function playerLabels(order, nicknames = []) {
+  const labels = order.map((id, i) => nicknames[i] || names[id]);
+  return labels.map((label, i) =>
+    labels.filter((x) => x === label).length > 1
+      ? `${i + 1} · ${label}`
+      : label,
+  );
+}
 export function start(order, nicknames = []) {
+  const labels = playerLabels(order, nicknames);
   const [bombs, pots, ...actionCounts] = decks[order.length];
   const deck = shuffle(
     actionCounts.flatMap((count, slot) => Array(count).fill(slot + 2)),
   );
   const players = order.map((id, i) => ({
-    label: nicknames[i] || names[id],
+    label: labels[i],
     id,
     alive: true,
     hand: [1, ...deck.splice(0, 4)],

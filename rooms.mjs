@@ -1,6 +1,6 @@
 import { randomBytes } from "node:crypto";
-import { start, act, bot, view, forfeit } from "./game.mjs";
-import { ids, names } from "./public/rules.mjs";
+import { playerLabels, start, act, bot, view, forfeit } from "./game.mjs";
+import { ids } from "./public/rules.mjs";
 function cleanName(value = "") {
   if (typeof value !== "string") throw Error("Tên không hợp lệ");
   const name = value.normalize("NFC").trim().replace(/\s+/gu, " ");
@@ -62,6 +62,7 @@ export function createRooms(clock = Date.now) {
     const now = clock();
     for (const [code, r] of rooms) {
       maintain(r, now);
+      notify(code);
       if (
         !r.users.length ||
         r.users.every((u) => u.left) ||
@@ -99,12 +100,8 @@ export function createRooms(clock = Date.now) {
         throw Error("Hãy chọn Chơi ngay để ghép trận");
       if (r.game) throw Error("Phòng đang chơi. Hãy chờ ván sau.");
       if (r.users.length >= 5) throw Error("Phòng đã đủ 5 người");
-      const taken = r.users.map((x) => x.id);
-      if (op === "inspect") return { code, taken };
-      if (r.quick && taken.includes(id))
-        id = characters.find((x) => !taken.includes(x));
-      if (!characters.includes(id) || taken.includes(id))
-        throw Error("Nhân vật đã có người chọn");
+      if (op === "inspect") return { code };
+      if (!characters.includes(id)) throw Error("Nhân vật không hợp lệ");
       u = {
         token: randomBytes(18).toString("hex"),
         id,
@@ -123,11 +120,7 @@ export function createRooms(clock = Date.now) {
     u.last = r.last = now;
     if (op === "profile") {
       if (r.game || r.quick) throw Error("Chỉ đổi được trong sảnh bạn bè");
-      if (
-        !characters.includes(id) ||
-        r.users.some((x) => x !== u && x.id === id)
-      )
-        throw Error("Nhân vật đã có người chọn");
+      if (!characters.includes(id)) throw Error("Nhân vật không hợp lệ");
       u.nickname = cleanName(nickname);
       u.id = id;
     }
@@ -177,11 +170,51 @@ export function createRooms(clock = Date.now) {
       quick: r.quick,
       seconds: r.deadline ? Math.ceil((r.deadline - now) / 1000) : null,
       i,
-      labels: r.users.map((x) => x.nickname || names[x.id]),
+      labels: playerLabels(
+        r.users.map((x) => x.id),
+        r.users.map((x) => x.nickname),
+      ),
       nickname: u.nickname,
       order: r.users.map((x) => x.id),
       g: g && view(g, i),
     };
   }
-  return { api, tick };
+  // Only hold authenticated in-game polls. Never advance last-seen on a timer.
+  function watch(request, reply, send) {
+    const room = rooms.get(reply.code);
+    const game = room?.game;
+    if (
+      !game ||
+      !reply.g ||
+      game.winner !== null ||
+      request.version !== game.version ||
+      request.hostIndex !== reply.hostIndex
+    )
+      return false;
+    const revision = game.version,
+      host = room.host;
+    const finish = () => {
+      clearTimeout(timer);
+      if (room.watchers.get(reply.token) === check)
+        room.watchers.delete(reply.token);
+      send();
+    };
+    const check = () => {
+      if (game !== room.game || game.version !== revision || room.host !== host)
+        finish();
+    };
+    room.watchers ??= new Map();
+    if (room.watchers.has(reply.token)) return false;
+    const timer = setTimeout(finish, 4000);
+    room.watchers.set(reply.token, check);
+    return () => {
+      clearTimeout(timer);
+      if (room.watchers.get(reply.token) === check)
+        room.watchers.delete(reply.token);
+    };
+  }
+  function notify(code) {
+    rooms.get(code)?.watchers?.forEach((check) => check());
+  }
+  return { api, tick, watch, notify };
 }

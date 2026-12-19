@@ -67,7 +67,7 @@ for (const [k, counts] of [
 test("Giới hạn ghế và nhân vật", async () => {
   assert.throws(() => room(1).call(0, "start"));
   const { join, call } = room(4);
-  assert.throws(() => join(1));
+  assert.throws(() => join(5));
   const requests = await Promise.allSettled([0, 1].map(async () => join(4)));
   assert.equal(requests.filter((x) => x.status === "fulfilled").length, 1);
   assert.equal(call(0).g, undefined);
@@ -115,7 +115,7 @@ test("Ghép nhanh đếm ngược, hủy, ghép lại và tách phòng riêng", 
     b = quick();
   const call = (u, op = "poll") => api({ op, code: u.code, token: u.token });
   assert.equal(a.code, b.code);
-  assert.deepEqual(b.order, [0, 1]);
+  assert.deepEqual(b.order, [0, 0]);
   assert.equal(b.seconds, 10);
   assert.throws(() => call(a, "start"));
   assert.throws(() => api({ op: "join", code: a.code, id: 3 }));
@@ -143,7 +143,7 @@ test("Ghép đủ 5 chạy ngay, người mất kết nối không chiếm hàng
   const list = Array.from({ length: 5 }, quick);
   assert.notEqual(list[0].code, old.code);
   assert.equal(list[4].g.remaining, 25);
-  assert.equal(new Set(list[4].order).size, 5);
+  assert.equal(new Set(list[4].order).size, 1);
   assert.notEqual(quick().code, list[4].code);
 });
 test("Đổi tên và nhân vật trong sảnh, đồng bộ và khóa khi chia", () => {
@@ -154,7 +154,7 @@ test("Đổi tên và nhân vật trong sảnh, đồng bộ và khóa khi chia"
   assert.deepEqual(guest.labels, ["Bé Gấu", "Bắp"]);
   const update = (id, nickname) =>
     api({ op: "profile", code, token, id, nickname });
-  assert.throws(() => update(2, "Mây"));
+  assert.deepEqual(update(2, "Mây").order, [2, 2]);
   assert.throws(() => update(4, "<svg>"));
   assert.throws(() => update(4, "a".repeat(17)));
   assert.deepEqual(update(4, "Mây").order, [4, 2]);
@@ -170,7 +170,7 @@ test("Đổi tên và nhân vật trong sảnh, đồng bộ và khóa khi chia"
     /^Mây /,
   );
 });
-test("Hai người đổi sang cùng một nhân vật chỉ một người được nhận", async () => {
+test("Hai người cùng nhân vật và tên vẫn có số ghế riêng", async () => {
   const { api } = createRooms();
   const a = api({ op: "create", id: 0 }),
     b = api({ op: "join", id: 1, code: a.code });
@@ -179,8 +179,38 @@ test("Hai người đổi sang cùng một nhân vật chỉ một người đư
       api({ op: "profile", code, token, id: 3, nickname: "Nguyễn Hoàng Anh" }),
     ),
   );
-  assert.equal(result.filter((x) => x.status === "fulfilled").length, 1);
+  assert.equal(result.filter((x) => x.status === "fulfilled").length, 2);
   const s = api({ op: "poll", code: b.code, token: b.token });
-  assert.deepEqual(s.labels, ["Nguyễn Hoàng Anh", "Mỡ"]);
-  assert.deepEqual(s.order, [3, 1]);
+  assert.deepEqual(s.labels, ["1 · Nguyễn Hoàng Anh", "2 · Nguyễn Hoàng Anh"]);
+  assert.deepEqual(s.order, [3, 3]);
+});
+test("Đánh bài báo ngay cho đúng phòng, hủy chờ và giữ kín tay bài", () => {
+  const { api, watch, notify } = createRooms();
+  const host = api({ op: "create", id: 1 }),
+    code = host.code;
+  const guest = api({ op: "join", id: 1, code });
+  const { g } = api({ op: "start", code, token: host.token });
+  const request = {
+    op: "poll",
+    token: guest.token,
+    version: g.version,
+    hostIndex: 0,
+    code,
+  };
+  const reply = api(request);
+  let received;
+  const send = () => {
+    received = api(request);
+  };
+  const cancel = watch(request, reply, send);
+  assert.equal(watch(request, reply, send), false);
+  cancel();
+  watch(request, reply, send);
+  notify(code);
+  assert.equal(received, undefined);
+  api({ op: "move", code, token: host.token, version: g.version, draw: true });
+  notify(code);
+  assert.equal(received.g.version, g.version + 1);
+  assert.equal(received.g.players[0].hand, undefined);
+  assert.equal(watch(request, received, send), false);
 });

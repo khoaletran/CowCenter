@@ -28,6 +28,14 @@ try {
       return start.apply(this, args);
     };
   });
+  await page.route("**/scene.mjs", async (route) => {
+    const response = await route.fetch();
+    const body = (await response.text()).replace(
+      "renderer.render(table.world, table.camera);",
+      "renderer.render(table.world, table.camera); window.rigs=models;",
+    );
+    await route.fulfill({ response, body });
+  });
   await page.goto(base);
   await page.waitForSelector(".live");
   await page.screenshot({ path: ".qa-newmenu.jpg" });
@@ -63,7 +71,7 @@ try {
     const r = await fetch(base + "api", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ code, op: "join", id }),
+      body: JSON.stringify({ code, op: "join", id: 0 }),
     });
     assert.equal((await r.json()).i, id);
   }
@@ -72,6 +80,7 @@ try {
   await page.waitForFunction(() =>
     window.loops.some((seconds) => Math.abs(seconds - 68.57) < 0.1),
   );
+  assert.equal(await page.locator('.seat .figure[data-id="0"]').count(), 5);
   const cards = () =>
     page
       .locator(".hand button")
@@ -148,6 +157,29 @@ try {
       .last()
       .evaluate((b) => b.getBoundingClientRect().right <= innerWidth),
   );
+  // Exercise real draw and turn transition. A rescued bomb must be reinserted first.
+  await page.click('[data-op="draw"]');
+  await page.waitForSelector(".seat.active.s1,dialog[open] .slot");
+  if (await page.locator("dialog[open] .slot").count()) {
+    await page.locator("dialog[open] .slot").first().click();
+  }
+  await page.waitForSelector(".seat.active.s1");
+  await page.waitForTimeout(900);
+  await page.screenshot({ path: ".qa-look.jpg" });
+  const angles = await page.evaluate(() => {
+    const target = window.rigs[1].position;
+    return window.rigs.map((model, i) => {
+      if (i === 1) return 0;
+      const dir = model
+        .getObjectByName("HeadJoint")
+        .getWorldDirection(target.clone());
+      const dx = target.x - model.position.x,
+        dz = target.z - model.position.z;
+      return Math.atan2(dx * dir.z - dz * dir.x, dx * dir.x + dz * dir.z);
+    });
+  });
+  console.log("Head error (rad)", angles);
+  assert(angles.every((v) => Math.abs(v) < 0.27));
   status = 0;
 } finally {
   await browser.close();
