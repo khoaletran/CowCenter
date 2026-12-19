@@ -13,12 +13,13 @@ const decks = {
   4: [3, 6, 4, 5, 3, 5, 2, 2, 4, 4, 2],
   5: [4, 7, 5, 6, 5, 6, 2, 3, 5, 5, 2],
 };
-export function start(order) {
+export function start(order, nicknames = []) {
   const [bombs, pots, ...actionCounts] = decks[order.length];
   const deck = shuffle(
     actionCounts.flatMap((count, slot) => Array(count).fill(slot + 2)),
   );
-  const players = order.map((id) => ({
+  const players = order.map((id, i) => ({
+    label: nicknames[i] || names[id],
     id,
     alive: true,
     hand: [1, ...deck.splice(0, 4)],
@@ -72,7 +73,7 @@ export function act(g, i, { index, target, draw, position }) {
   const p = g.players[i],
     h = p.hand,
     q = g.players[target];
-  let msg = names[p.id];
+  let msg = p.label;
   const event = {
     actor: i,
     card: null,
@@ -106,7 +107,7 @@ export function act(g, i, { index, target, draw, position }) {
       msg += " dùng " + cards[c][0];
       if ([2, 6, 7].includes(c)) {
         event.target = target;
-        msg += " → " + names[q.id];
+        msg += " → " + q.label;
       }
       switch (c) {
         case 2:
@@ -197,7 +198,7 @@ export function forfeit(g, i) {
     g.winner = g.turn;
     g.pending = false;
   }
-  g.log = [names[p.id] + " đã bỏ ván", ...g.log.slice(0, 11)];
+  g.log = [p.label + " đã bỏ ván", ...g.log.slice(0, 11)];
   g.event = null;
   g.version++;
 }

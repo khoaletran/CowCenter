@@ -1,6 +1,16 @@
 import { randomBytes } from "node:crypto";
 import { start, act, bot, view, forfeit } from "./game.mjs";
-import { ids } from "./public/rules.mjs";
+import { ids, names } from "./public/rules.mjs";
+function cleanName(value = "") {
+  if (typeof value !== "string") throw Error("Tên không hợp lệ");
+  const name = value.normalize("NFC").trim().replace(/\s+/gu, " ");
+  if (
+    name.length > 16 ||
+    (name && !/^[\p{L}\p{N}][\p{L}\p{N}\p{M} ._-]*$/u.test(name))
+  )
+    throw Error("Tên tối đa 16 ký tự, bắt đầu bằng chữ hoặc số");
+  return name;
+}
 const characters = ids.map((_, i) => i);
 export function createRooms(clock = Date.now) {
   const rooms = new Map();
@@ -13,7 +23,10 @@ export function createRooms(clock = Date.now) {
     }
     r.deadline ??= now + 10000;
     if (r.users.length === 5 || now >= r.deadline) {
-      r.game = start(r.users.map((u) => u.id));
+      r.game = start(
+        r.users.map((u) => u.id),
+        r.users.map((u) => u.nickname),
+      );
       r.since = now;
       r.deadline = null;
       if (waiting === r) waiting = null;
@@ -59,7 +72,7 @@ export function createRooms(clock = Date.now) {
       }
     }
   }
-  function api({ op, code, token, id, version, ...move }) {
+  function api({ op, code, token, id, nickname, version, ...move }) {
     const now = clock();
     let r = rooms.get(code);
     if (op === "quick" && waiting) maintain(waiting, now);
@@ -92,7 +105,12 @@ export function createRooms(clock = Date.now) {
         id = characters.find((x) => !taken.includes(x));
       if (!characters.includes(id) || taken.includes(id))
         throw Error("Nhân vật đã có người chọn");
-      u = { token: randomBytes(18).toString("hex"), id, last: now };
+      u = {
+        token: randomBytes(18).toString("hex"),
+        id,
+        nickname: cleanName(nickname),
+        last: now,
+      };
       r.users.push(u);
       r.host ??= u;
       rooms.set(code, r);
@@ -103,6 +121,16 @@ export function createRooms(clock = Date.now) {
     }
     if (!u) throw Error("Phiên chơi đã hết");
     u.last = r.last = now;
+    if (op === "profile") {
+      if (r.game || r.quick) throw Error("Chỉ đổi được trong sảnh bạn bè");
+      if (
+        !characters.includes(id) ||
+        r.users.some((x) => x !== u && x.id === id)
+      )
+        throw Error("Nhân vật đã có người chọn");
+      u.nickname = cleanName(nickname);
+      u.id = id;
+    }
     if (op === "leave") {
       u.left = true;
       if (r.game) {
@@ -128,7 +156,10 @@ export function createRooms(clock = Date.now) {
         if (r.solo)
           order.push(...characters.filter((x) => x !== u.id).slice(0, 3));
         if (order.length < 2) throw Error("Cần ít nhất 2 người");
-        r.game = start(order);
+        r.game = start(
+          order,
+          r.users.map((u) => u.nickname),
+        );
         r.game.version = r.serial + 1;
         r.since = now;
       }
@@ -146,6 +177,8 @@ export function createRooms(clock = Date.now) {
       quick: r.quick,
       seconds: r.deadline ? Math.ceil((r.deadline - now) / 1000) : null,
       i,
+      labels: r.users.map((x) => x.nickname || names[x.id]),
+      nickname: u.nickname,
       order: r.users.map((x) => x.id),
       g: g && view(g, i),
     };

@@ -11,11 +11,11 @@ export function layout(g, i, fig, host = !i, quick = false) {
   const seats = g.players
     .map(
       (
-        { id, alive, count },
+        { id, alive, count, label = names[id] },
         j,
       ) => `<div data-player="${j}" data-count="${count}" class="seat s${seatSlot(j, i, g.players.length)} ${g.winner === j ? "champion" : ""} ${j === g.turn ? "active" : ""} ${alive ? "" : "dead"}">${fig(id)}
- <b aria-label="${names[id]}">${won && g.winner === j ? "🏆" : ""}<span>${names[id]}</span> <small>▥ ${count}</small>${j === g.turn && !won ? "<i></i>".repeat(g.turns) : ""}</b>
- <button hidden data-op=play data-target="${j}" aria-label="${names[id]}">◎</button></div>`,
+ <b aria-label="${label}">${won && g.winner === j ? "🏆" : ""}<span>${label}</span> <small>▥ ${count}</small>${j === g.turn && !won ? "<i></i>".repeat(g.turns) : ""}</b>
+ <button hidden data-op=play data-target="${j}" aria-label="${label}">◎</button></div>`,
     )
     .join("");
   const allowed = (c) =>

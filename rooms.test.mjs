@@ -146,3 +146,41 @@ test("Ghép đủ 5 chạy ngay, người mất kết nối không chiếm hàng
   assert.equal(new Set(list[4].order).size, 5);
   assert.notEqual(quick().code, list[4].code);
 });
+test("Đổi tên và nhân vật trong sảnh, đồng bộ và khóa khi chia", () => {
+  const { api } = createRooms();
+  const owner = api({ op: "create", id: 0, nickname: "  Bé   Gấu  " });
+  const { code, token } = owner;
+  const guest = api({ op: "join", code, id: 2, nickname: "Bắp" });
+  assert.deepEqual(guest.labels, ["Bé Gấu", "Bắp"]);
+  const update = (id, nickname) =>
+    api({ op: "profile", code, token, id, nickname });
+  assert.throws(() => update(2, "Mây"));
+  assert.throws(() => update(4, "<svg>"));
+  assert.throws(() => update(4, "a".repeat(17)));
+  assert.deepEqual(update(4, "Mây").order, [4, 2]);
+  assert.deepEqual(api({ op: "poll", code, token: guest.token }).labels, [
+    "Mây",
+    "Bắp",
+  ]);
+  const { g } = api({ op: "start", code, token });
+  assert.equal(g.players[0].label, "Mây");
+  assert.throws(() => update(0, "Trà"));
+  assert.match(
+    api({ op: "move", code, token, version: g.version, draw: true }).g.log[0],
+    /^Mây /,
+  );
+});
+test("Hai người đổi sang cùng một nhân vật chỉ một người được nhận", async () => {
+  const { api } = createRooms();
+  const a = api({ op: "create", id: 0 }),
+    b = api({ op: "join", id: 1, code: a.code });
+  const result = await Promise.allSettled(
+    [a, b].map(async ({ code, token }) =>
+      api({ op: "profile", code, token, id: 3, nickname: "Nguyễn Hoàng Anh" }),
+    ),
+  );
+  assert.equal(result.filter((x) => x.status === "fulfilled").length, 1);
+  const s = api({ op: "poll", code: b.code, token: b.token });
+  assert.deepEqual(s.labels, ["Nguyễn Hoàng Anh", "Mỡ"]);
+  assert.deepEqual(s.order, [3, 1]);
+});

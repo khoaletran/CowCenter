@@ -5,7 +5,7 @@ const $ = (s) => document.querySelector(s),
   d = $("dialog");
 let invitation,
   state,
-  selected = 0,
+  selected = Number(localStorage.getItem("cow.id")),
   sound = true,
   ctx,
   busy = false,
@@ -64,24 +64,82 @@ function modal(html) {
 }
 const fig = (id) =>
   `<span class="figure" data-id="${id}" style="--pic:url(${id === 4 ? "sua" : ids[id]}.png)"></span>`;
+let editing = false,
+  nickname = localStorage.getItem("cow.name") || "";
+function remember() {
+  localStorage.setItem("cow.id", selected);
+  localStorage.setItem("cow.name", nickname);
+}
+function available() {
+  return ids
+    .map((_, i) => i)
+    .filter((id) =>
+      editing
+        ? !state.order.some((v, j) => j !== state.i && v === id)
+        : !invitation?.taken.includes(id),
+    );
+}
 function menu() {
-  main.className = "";
-  main.innerHTML = `<h1>Bàn Bông <span>Bùm!</span></h1><p class=sub>${invitation ? "Phòng " + invitation.code + " · Chọn nhân vật" : "Chọn nhân vật của bạn"}</p><div class=row>${ids.map((_, i) => `<button ${invitation?.taken.includes(i) ? "disabled" : ""} data-pick="${i}" class="pick ${selected === i ? "selected" : ""}">${fig(i)}<b>${names[i]}</b></button>`).join("")}</div>
-<div class=actions>${invitation ? "<button class=primary data-op=join>Tham gia</button><button data-op=back>Quay lại</button>" : "<button class=primary data-op=quick>▶ Chơi ngay</button><button data-op=solo>Chơi với bot</button><button data-op=create>＋ Tạo phòng</button><button data-op=enter>Vào phòng</button>"}</div>`;
+  const free = available();
+  if (!free.includes(selected)) selected = free[0];
+  const actions = editing
+    ? "<div class=actions><button class=primary data-op=profile>Lưu thay đổi</button><button data-op=cancelEdit>Hủy</button></div>"
+    : `<div class=actions>${invitation ? "<button class=primary data-op=join>Tham gia</button><button data-op=back>Quay lại</button>" : "<button class=primary data-op=quick>▶ Chơi ngay</button><button data-op=solo>Chơi với bot</button><button data-op=create>＋ Tạo phòng</button><button data-op=enter>Vào phòng</button>"}</div>`;
+  main.className = "wardrobe";
+  main.innerHTML = `<h1>Bàn Bông <span>Bùm!</span></h1>
+ ${editing || invitation ? `<h2>Phòng ${(state || invitation).code}</h2>` : ""}
+ <section class=carousel aria-label="Chọn nhân vật">
+ <button data-step="-1" aria-label="Nhân vật trước" ${free.length === 1 ? "disabled" : ""}>‹</button>
+ <div class="model selected">${fig(selected)}<b aria-live=polite>${names[selected]}</b></div>
+ <button data-step="1" aria-label="Nhân vật sau" ${free.length === 1 ? "disabled" : ""}>›</button>
+ </section>
+ <div class=portraits>${ids.map((id, j) => `<button data-pick="${j}" aria-label="${names[j]}" aria-pressed="${selected === j}" ${free.includes(j) ? "" : "disabled"}><img alt="" src="${j === 4 ? "sua" : id}.png"></button>`).join("")}</div>
+ <label class=identity>Tên của bạn<input id=nickname maxlength=16 autocomplete=nickname placeholder="${names[selected]}" spellcheck=false><span aria-hidden=true>✎</span></label>
+ ${actions}`;
+  const field = $("#nickname");
+  field.value = nickname;
+  field.oninput = () => {
+    nickname = field.value;
+    if (!editing) remember();
+  };
+  field.onkeydown = (e) => {
+    if (e.key === "Enter") {
+      field.blur();
+      if (editing) main.querySelector("[data-op=profile]").click();
+    }
+  };
 }
 function render() {
   let { g, order, i, code } = state;
   if (!g) {
+    if (editing) {
+      const free = available();
+      if (!free.includes(selected)) {
+        selected = order[i];
+        menu();
+        toast("Bạn khác vừa chọn nhân vật này");
+      }
+      for (const button of main.querySelectorAll("[data-pick]"))
+        button.disabled = !free.includes(+button.dataset.pick);
+      for (const button of main.querySelectorAll("[data-step]"))
+        button.disabled = free.length === 1;
+      return;
+    }
     main.className = "lobby";
     if (state.quick) {
       main.innerHTML = `<h2>Đang ghép trận · ${order.length}/5</h2>
-      <div class=row>${order.map((id, j) => `<div class="pick ${j === i ? "selected" : ""}">${fig(id)}<b>${names[id]}</b></div>`).join("")}</div>
+      <div class=row>${order.map((id, j) => `<div class="pick ${j === i ? "selected" : ""}">${fig(id)}<b>${state.labels[j]}</b></div>`).join("")}</div>
       <p aria-live="polite">${state.seconds ? "Bắt đầu sau " + state.seconds + " giây" : "Đang tìm người chơi khác…"}</p>
       <button data-op=leave>Hủy ghép trận</button>`;
       return;
     }
-    main.innerHTML = `<h2>Phòng ${code} · ${order.length}/5</h2><input readonly aria-label="Liên kết mời" value="${location.origin}/?room=${code}"><button data-op=copy>Sao chép liên kết</button><div class=row>${order.map((id, j) => `<div class="pick ${j === i ? "selected" : ""}">${fig(id)}<b>${names[id]}${state.hostIndex === j ? " ♛" : ""}</b></div>`).join("")}</div>${state.host ? `<button class=primary data-op=start ${order.length < 2 ? "disabled" : ""}>Bắt đầu · ${order.length} người</button>` : "Chờ chủ phòng bắt đầu"}<button data-op=leave>Rời phòng</button>`;
+    main.innerHTML = `<h2>Phòng ${code} · ${order.length}/5</h2><input readonly aria-label="Liên kết mời" value="${location.origin}/?room=${code}"><button data-op=copy>Sao chép liên kết</button><div class=row>${order.map((id, j) => `<div class="pick ${j === i ? "selected" : ""}">${fig(id)}<b>${state.labels[j]}${state.hostIndex === j ? " ♛" : ""}</b></div>`).join("")}</div>${state.host ? `<button class=primary data-op=start ${order.length < 2 ? "disabled" : ""}>Bắt đầu · ${order.length} người</button>` : "Chờ chủ phòng bắt đầu"}<div class=roomControls><button data-op=edit>Đổi tên & nhân vật</button><button data-op=leave>Rời phòng</button></div>`;
     return;
+  }
+  if (editing) {
+    selected = order[i];
+    nickname = state.nickname;
+    editing = false;
   }
   main.className = "match";
   main.innerHTML = layout(g, i, fig, state.host, state.quick);
@@ -197,6 +255,9 @@ async function api(op, more = {}) {
       body: JSON.stringify({
         op,
         id: selected,
+        nickname: ["create", "join", "quick", "solo", "profile"].includes(op)
+          ? nickname
+          : undefined,
         code: state?.code,
         token: state?.token,
         version: state?.g?.version,
@@ -234,6 +295,7 @@ async function api(op, more = {}) {
           state.g?.version === data.g?.version &&
           state.seconds === data.seconds &&
           state.hostIndex === data.hostIndex &&
+          state.labels?.join() === data.labels?.join() &&
           state.order.join() === data.order.join()))
     )
       return;
@@ -254,6 +316,14 @@ async function api(op, more = {}) {
     await present(prior, data, e);
     if (epoch !== e || state !== prior) return;
     state = data;
+    if (!prior || op === "profile") {
+      editing = false;
+      nickname = data.nickname || "";
+      if (!data.quick) {
+        selected = data.order[data.i];
+        remember();
+      }
+    }
     invitation = null;
     if (!prior) {
       sessionStorage.setItem(data.code, data.token);
@@ -278,6 +348,7 @@ function leave() {
   fx?.skip();
   epoch++;
   if (state) sessionStorage.removeItem(state.code);
+  editing = false;
   state = null;
   invitation = null;
   history.replaceState(null, "", "/");
@@ -317,7 +388,7 @@ function enter(code = "") {
   modal(
     '<h2>Vào phòng</h2><input maxlength=8 placeholder="Mã phòng"><button class=primary data-op=inspect>Chọn nhân vật</button>',
   );
-  $("input").value = code;
+  $("dialog input").value = code;
 }
 document.onclick = async (e) => {
   let b = e.target.closest("button");
@@ -348,9 +419,37 @@ document.onclick = async (e) => {
     modal(
       "<h2>Rời phòng?</h2><p>Bạn sẽ mất chỗ trong ván này.</p><button data-op=leave>Rời phòng</button>",
     );
-  if (pick !== undefined) {
-    selected = +pick;
+  if (op === "edit") {
+    editing = true;
+    selected = state.order[state.i];
+    nickname = state.nickname;
     menu();
+  }
+  if (op === "cancelEdit") {
+    editing = false;
+    selected = state.order[state.i];
+    nickname = state.nickname;
+    render();
+  }
+  if (op === "profile") api(op);
+  if (pick !== undefined || b.dataset.step) {
+    const free = available();
+    selected =
+      pick !== undefined
+        ? +pick
+        : free[
+            (free.indexOf(selected) + Number(b.dataset.step) + free.length) %
+              free.length
+          ];
+    if (!editing) remember();
+    menu();
+    main
+      .querySelector(
+        b.dataset.step
+          ? `[data-step="${b.dataset.step}"]`
+          : `[data-pick="${selected}"]`,
+      )
+      .focus({ preventScroll: true });
   }
   if (b.classList.contains("card")) choose(+index);
   if (op === "aim") {
@@ -363,7 +462,7 @@ document.onclick = async (e) => {
   if (op === "enter") enter();
   if (op === "join") api(op, { code: invitation.code });
   if (op === "inspect")
-    api(op, { code: $("input").value.trim().toUpperCase() });
+    api(op, { code: $("dialog input").value.trim().toUpperCase() });
   if (op === "copy") {
     try {
       await navigator.clipboard.writeText(

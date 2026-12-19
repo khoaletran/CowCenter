@@ -755,3 +755,155 @@ body:not(.live) .size5 .s4 {
     font-size: clamp(15px, 4.4vw, 18px);
   }
 }
+.wardrobe {
+  gap: clamp(10px, 2svh, 20px);
+  padding: 14px 0 22px;
+}
+.wardrobe h1 {
+  font-size: min(10vw, 10svh);
+  white-space: nowrap;
+}
+.carousel,
+.portraits,
+.identity,
+.roomControls {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+}
+.carousel button,
+.portraits button {
+  width: clamp(44px, 6.6svh, 62px);
+  aspect-ratio: 1;
+  padding: 0;
+  border-radius: 50%;
+  border: 3px solid #734125;
+  background: #fff6da;
+  box-shadow: 0 4px #734125;
+  font-size: 36px;
+  line-height: 1;
+}
+.carousel button {
+  color: #64331a;
+}
+.model {
+  position: relative;
+  width: min(54vw, 34svh, 340px);
+}
+.model::before {
+  content: "";
+  position: absolute;
+  bottom: 10%;
+  left: 5%;
+  width: 90%;
+  height: 20%;
+  background: radial-gradient(ellipse, #ee993b, #ffdf69 68%);
+  border: 4px solid ivory;
+  border-radius: 50%;
+  box-shadow:
+    0 7px #d57730,
+    0 12px 14px #96461950;
+}
+.model b {
+  position: relative;
+  display: inline-block;
+  padding: 4px 22px;
+  border-radius: 26px;
+}
+.model.selected b::before {
+  content: none;
+}
+.portraits {
+  padding: 5px 0;
+}
+.portraits button {
+  overflow: hidden;
+  border-color: #d58e51;
+  box-shadow: 0 3px #bd7837;
+}
+.portraits img {
+  width: 100%;
+  display: block;
+  transform: scale(1.28) translateY(10%);
+}
+.portraits [data-pick="4"] img {
+  filter: hue-rotate(230deg);
+}
+.portraits [aria-pressed="true"] {
+  border-color: #552919;
+  background: #ffdf65;
+  box-shadow:
+    0 0 0 3px white,
+    0 5px #773a24;
+}
+.portraits :disabled {
+  filter: grayscale(1);
+  opacity: 0.45;
+}
+.identity {
+  width: min(92vw, 380px);
+  padding: 0 14px;
+  border: 2px solid #bc733e;
+  background: #fff9e8;
+  border-radius: 18px;
+  color: #744120;
+  font-size: 15px;
+}
+.identity:focus-within {
+  outline: 3px solid #ff613f;
+}
+.identity input {
+  flex: 1;
+  min-width: 0;
+  margin: 0;
+  padding: 10px 0;
+  font-size: 19px;
+  color: var(--ink);
+  background: none;
+  outline: none;
+  cursor: text;
+}
+.identity span {
+  font-size: 22px;
+}
+.lobby .pick b {
+  max-width: 100%;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+  overflow: hidden;
+}
+.roomControls {
+  flex-wrap: wrap;
+}
+.roomControls button {
+  font-size: 16px;
+  padding: 10px;
+}
+.match .seat b span,
+.live .match .seat b span {
+  display: inline-block;
+  max-width: min(13vw, 145px);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  vertical-align: middle;
+}
+@media (max-width: 740px) {
+  .wardrobe .actions {
+    max-width: 96vw;
+  }
+  .wardrobe .actions button {
+    padding: 9px 12px;
+  }
+  .wardrobe h2 {
+    font-size: 19px;
+  }
+}
+@media (max-height: 680px) {
+  .model {
+    width: min(46vw, 28svh);
+  }
+  .wardrobe h1 {
+    font-size: min(8vw, 8svh);
+  }
+}

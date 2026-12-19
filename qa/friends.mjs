@@ -23,11 +23,25 @@ try {
   await page.goto(base);
   await page.waitForSelector(".live");
   await page.screenshot({ path: ".qa-newmenu.jpg" });
+  await page.fill("#nickname", "Nguyễn Hoàng Anh");
+  await page.click('[data-step="-1"]');
+  await page.reload();
+  assert.equal(await page.inputValue("#nickname"), "Nguyễn Hoàng Anh");
+  assert.equal(await page.locator(".model b").innerText(), "Khoai");
+  await page.click('[data-pick="0"]');
+  await page.fill("#nickname", "Bé Gấu");
+  await page.click('[data-step="1"]');
+  assert.equal(await page.locator(".model b").innerText(), "Mỡ");
   await page.click("[data-op=quick]");
   await page.getByText("Đang ghép trận · 1/5").waitFor();
   await page.getByText("Hủy ghép trận").click();
   await page.click("[data-op=create]");
   await page.waitForSelector(".lobby");
+  await page.click("[data-op=edit]");
+  await page.click('[data-pick="0"]');
+  await page.fill("#nickname", "Đại Ca");
+  await page.click("[data-op=profile]");
+  await page.getByText("Đại Ca", { exact: false }).first().waitFor();
   const code = new URL(page.url()).searchParams.get("room");
   assert(await page.isDisabled("[data-op=start]"));
   for (let id = 1; id < 5; id++) {
@@ -48,6 +62,7 @@ try {
   await page.reload();
   await page.waitForSelector(".live .size5");
   assert.deepEqual(await cards(), hand);
+  assert.equal(await page.locator(".s0 b span").textContent(), "Đại Ca");
   await page.waitForTimeout(900);
   await page.screenshot({ path: ".qa-newtable.jpg" });
   await page.evaluate(() =>
