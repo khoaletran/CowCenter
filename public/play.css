@@ -570,8 +570,9 @@ dialog button:not(.slot) {
 }
 @media (pointer: coarse), (max-width: 740px), (max-height: 520px) {
   .live .match .hand {
-    padding: 10px 10px 12px;
-    gap: 7px;
+    padding: 10px 6px 12px;
+    gap: 4px;
+    scrollbar-width: none;
     pointer-events: auto;
     touch-action: pan-x;
   }
@@ -581,6 +582,11 @@ dialog button:not(.slot) {
     max-width: none;
     margin: 0;
     transform: none;
+  }
+  /* Fit the initial deal. Keep larger hands swipeable at a usable tap size. */
+  .match .hand .card {
+    flex-shrink: 1;
+    min-width: 44px;
   }
   .live .match .hand .card.chosen {
     outline: 3px solid #ffd560;
@@ -734,5 +740,18 @@ body:not(.live) .size5 .s4 {
   }
   main:not(.match) {
     gap: 10px;
+  }
+}
+
+@media (max-width: 740px) {
+  main:not(.match) .actions:has([data-op="quick"]) {
+    display: grid;
+    grid-template-columns: repeat(2, 1fr);
+    width: min(96vw, 390px);
+    gap: 10px 6px;
+  }
+  .actions:has([data-op="quick"]) button {
+    padding: 10px 4px;
+    font-size: clamp(15px, 4.4vw, 18px);
   }
 }

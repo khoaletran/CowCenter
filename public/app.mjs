@@ -67,17 +67,24 @@ const fig = (id) =>
 function menu() {
   main.className = "";
   main.innerHTML = `<h1>Bàn Bông <span>Bùm!</span></h1><p class=sub>${invitation ? "Phòng " + invitation.code + " · Chọn nhân vật" : "Chọn nhân vật của bạn"}</p><div class=row>${ids.map((_, i) => `<button ${invitation?.taken.includes(i) ? "disabled" : ""} data-pick="${i}" class="pick ${selected === i ? "selected" : ""}">${fig(i)}<b>${names[i]}</b></button>`).join("")}</div>
-<div class=actions>${invitation ? "<button class=primary data-op=join>Tham gia</button><button data-op=back>Quay lại</button>" : "<button class=primary data-op=solo>▶ Chơi với bot</button><button data-op=create>＋ Tạo phòng</button><button data-op=enter>Vào phòng</button>"}</div>`;
+<div class=actions>${invitation ? "<button class=primary data-op=join>Tham gia</button><button data-op=back>Quay lại</button>" : "<button class=primary data-op=quick>▶ Chơi ngay</button><button data-op=solo>Chơi với bot</button><button data-op=create>＋ Tạo phòng</button><button data-op=enter>Vào phòng</button>"}</div>`;
 }
 function render() {
   let { g, order, i, code } = state;
   if (!g) {
     main.className = "lobby";
+    if (state.quick) {
+      main.innerHTML = `<h2>Đang ghép trận · ${order.length}/5</h2>
+      <div class=row>${order.map((id, j) => `<div class="pick ${j === i ? "selected" : ""}">${fig(id)}<b>${names[id]}</b></div>`).join("")}</div>
+      <p aria-live="polite">${state.seconds ? "Bắt đầu sau " + state.seconds + " giây" : "Đang tìm người chơi khác…"}</p>
+      <button data-op=leave>Hủy ghép trận</button>`;
+      return;
+    }
     main.innerHTML = `<h2>Phòng ${code} · ${order.length}/5</h2><input readonly aria-label="Liên kết mời" value="${location.origin}/?room=${code}"><button data-op=copy>Sao chép liên kết</button><div class=row>${order.map((id, j) => `<div class="pick ${j === i ? "selected" : ""}">${fig(id)}<b>${names[id]}${state.hostIndex === j ? " ♛" : ""}</b></div>`).join("")}</div>${state.host ? `<button class=primary data-op=start ${order.length < 2 ? "disabled" : ""}>Bắt đầu · ${order.length} người</button>` : "Chờ chủ phòng bắt đầu"}<button data-op=leave>Rời phòng</button>`;
     return;
   }
   main.className = "match";
-  main.innerHTML = layout(g, i, fig, state.host);
+  main.innerHTML = layout(g, i, fig, state.host, state.quick);
   fx?.sync(g, i);
   if (g.winner != null) {
     [523, 659, 784, 1046].forEach((n, j) => setTimeout(() => ping(n), 140 * j));
@@ -225,6 +232,7 @@ async function api(op, more = {}) {
       (busy ||
         (state &&
           state.g?.version === data.g?.version &&
+          state.seconds === data.seconds &&
           state.hostIndex === data.hostIndex &&
           state.order.join() === data.order.join()))
     )
@@ -366,7 +374,11 @@ document.onclick = async (e) => {
       toast(state.code);
     }
   }
-  if (op === "solo" || op === "replay") api(op);
+  if (op === "again") {
+    await api("leave");
+    if (!state) await api("quick");
+  }
+  if (op === "solo" || op === "replay" || op === "quick") api(op);
   if (op === "create" || op === "start") api(op);
   if (op === "place") place();
   if (op === "insert" && e.detail === 0)

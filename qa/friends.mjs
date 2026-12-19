@@ -9,7 +9,11 @@ const browser = await chromium.launch({
 });
 let status = 1;
 try {
-  const page = await browser.newPage({ viewport: { width: 360, height: 800 } });
+  const page = await browser.newPage({
+    hasTouch: true,
+    isMobile: true,
+    viewport: { width: 360, height: 800 },
+  });
   page.on("pageerror", console.error);
   page.on("console", (m) => {
     if (["warning", "error"].includes(m.type()))
@@ -19,6 +23,9 @@ try {
   await page.goto(base);
   await page.waitForSelector(".live");
   await page.screenshot({ path: ".qa-newmenu.jpg" });
+  await page.click("[data-op=quick]");
+  await page.getByText("Đang ghép trận · 1/5").waitFor();
+  await page.getByText("Hủy ghép trận").click();
   await page.click("[data-op=create]");
   await page.waitForSelector(".lobby");
   const code = new URL(page.url()).searchParams.get("room");
@@ -66,6 +73,48 @@ try {
   assert.equal(targets.length, 4);
   assert(targets.every((t) => t[4] && t[1] + t[3] < 600));
   await page.screenshot({ path: ".qa-aim.jpg" });
+  for (const [width, height] of [
+    [320, 568],
+    [360, 800],
+    [390, 844],
+    [430, 932],
+    [568, 320],
+    [844, 390],
+  ]) {
+    await page.setViewportSize({ width, height });
+    const fits = await page.locator(".hand").evaluate((hand) => {
+      const cards = [...hand.children];
+      return (
+        cards.length === 5 &&
+        hand.scrollWidth <= hand.clientWidth &&
+        cards.every((card) => {
+          const r = card.getBoundingClientRect();
+          return (
+            r.width >= 44 &&
+            r.left >= 0 &&
+            r.right <= innerWidth &&
+            r.bottom <= innerHeight &&
+            document.elementFromPoint(r.x + r.width / 2, r.y + r.height / 2) ===
+              card
+          );
+        })
+      );
+    });
+    assert(fits, `Tay bài bị che ở ${width}x${height}`);
+  }
+  await page.setViewportSize({ width: 360, height: 800 });
+  await page.locator(".hand").evaluate((hand) => {
+    for (let i = 0; i < 5; i++)
+      hand.append(hand.firstElementChild.cloneNode(true));
+    hand.scrollLeft = hand.scrollWidth;
+  });
+  await page.waitForTimeout(400);
+  assert(
+    await page
+      .locator(".hand button")
+      .last()
+      .evaluate((b) => b.getBoundingClientRect().right <= innerWidth),
+  );
   status = 0;
 } finally {
   await browser.close();

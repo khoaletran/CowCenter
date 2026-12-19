@@ -107,3 +107,42 @@ test("Rời sảnh chuyển chủ và giữ mã", () => {
   assert(call(1).host);
   assert.equal(call(1, "start").code, code);
 });
+test("Ghép nhanh đếm ngược, hủy, ghép lại và tách phòng riêng", () => {
+  let now = 0;
+  const { api, tick } = createRooms(() => now);
+  const quick = () => api({ op: "quick", id: 0 });
+  const a = quick(),
+    b = quick();
+  const call = (u, op = "poll") => api({ op, code: u.code, token: u.token });
+  assert.equal(a.code, b.code);
+  assert.deepEqual(b.order, [0, 1]);
+  assert.equal(b.seconds, 10);
+  assert.throws(() => call(a, "start"));
+  assert.throws(() => api({ op: "join", code: a.code, id: 3 }));
+  call(b, "leave");
+  assert.equal(call(a).seconds, null);
+  const c = quick();
+  now = 6000;
+  call(a);
+  call(c);
+  now = 9999;
+  tick();
+  assert.equal(call(c).seconds, 1);
+  now = 10000;
+  tick();
+  assert.equal(call(a).g.remaining, 14);
+  assert.notEqual(quick().code, a.code);
+});
+test("Ghép đủ 5 chạy ngay, người mất kết nối không chiếm hàng chờ", () => {
+  let now = 0;
+  const { api, tick } = createRooms(() => now);
+  const quick = () => api({ op: "quick", id: 4 });
+  const old = quick();
+  now = 9000;
+  tick();
+  const list = Array.from({ length: 5 }, quick);
+  assert.notEqual(list[0].code, old.code);
+  assert.equal(list[4].g.remaining, 25);
+  assert.equal(new Set(list[4].order).size, 5);
+  assert.notEqual(quick().code, list[4].code);
+});

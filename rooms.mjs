@@ -4,7 +4,23 @@ import { ids } from "./public/rules.mjs";
 const characters = ids.map((_, i) => i);
 export function createRooms(clock = Date.now) {
   const rooms = new Map();
+  let waiting;
+  function match(r, now) {
+    r.users = r.users.filter((u) => !u.left && now - u.last < 8000);
+    if (r.users.length < 2) {
+      r.deadline = null;
+      return;
+    }
+    r.deadline ??= now + 10000;
+    if (r.users.length === 5 || now >= r.deadline) {
+      r.game = start(r.users.map((u) => u.id));
+      r.since = now;
+      r.deadline = null;
+      if (waiting === r) waiting = null;
+    }
+  }
   function maintain(r, now) {
+    if (r.quick && !r.game) return match(r, now);
     const g = r.game;
     if (!g) r.users = r.users.filter((u) => !u.left && now - u.last < 60000);
     const online = (u) => !u.left && now - u.last < 12000;
@@ -37,32 +53,53 @@ export function createRooms(clock = Date.now) {
         !r.users.length ||
         r.users.every((u) => u.left) ||
         now - r.last > 1800000
-      )
+      ) {
+        if (waiting === r) waiting = null;
         rooms.delete(code);
+      }
     }
   }
   function api({ op, code, token, id, version, ...move }) {
     const now = clock();
     let r = rooms.get(code);
-    if (op === "create" || op === "solo") {
+    if (op === "quick" && waiting) maintain(waiting, now);
+    if (op === "quick" && waiting) {
+      code = waiting.code;
+      r = waiting;
+    } else if (op === "create" || op === "solo" || op === "quick") {
       do code = randomBytes(4).toString("hex").toUpperCase();
       while (rooms.has(code));
-      r = { users: [], solo: op === "solo", last: now, serial: 0 };
+      r = {
+        code,
+        quick: op === "quick",
+        users: [],
+        solo: op === "solo",
+        last: now,
+        serial: 0,
+      };
     }
     if (!r) throw Error("Không tìm thấy phòng");
     maintain(r, now);
     let u = r.users.find((x) => !x.left && x.token === token);
-    if (!u && ["join", "create", "solo", "inspect"].includes(op)) {
+    if (!u && ["join", "create", "solo", "inspect", "quick"].includes(op)) {
+      if (r.quick && op !== "quick")
+        throw Error("Hãy chọn Chơi ngay để ghép trận");
       if (r.game) throw Error("Phòng đang chơi. Hãy chờ ván sau.");
       if (r.users.length >= 5) throw Error("Phòng đã đủ 5 người");
       const taken = r.users.map((x) => x.id);
       if (op === "inspect") return { code, taken };
+      if (r.quick && taken.includes(id))
+        id = characters.find((x) => !taken.includes(x));
       if (!characters.includes(id) || taken.includes(id))
         throw Error("Nhân vật đã có người chọn");
       u = { token: randomBytes(18).toString("hex"), id, last: now };
       r.users.push(u);
       r.host ??= u;
       rooms.set(code, r);
+      if (r.quick) {
+        waiting = r;
+        match(r, now);
+      }
     }
     if (!u) throw Error("Phiên chơi đã hết");
     u.last = r.last = now;
@@ -78,6 +115,7 @@ export function createRooms(clock = Date.now) {
       return { left: true };
     }
     if (op === "replay" || op === "start" || op === "solo") {
+      if (r.quick) throw Error("Trận ghép tự động bắt đầu");
       if (u !== r.host) throw Error("Chỉ chủ phòng có thể bắt đầu");
       if (op === "replay") {
         if (r.game?.winner == null) throw Error("Ván chưa kết thúc");
@@ -105,6 +143,8 @@ export function createRooms(clock = Date.now) {
       host: r.host === u,
       hostIndex: r.users.indexOf(r.host),
       solo: r.solo,
+      quick: r.quick,
+      seconds: r.deadline ? Math.ceil((r.deadline - now) / 1000) : null,
       i,
       order: r.users.map((x) => x.id),
       g: g && view(g, i),

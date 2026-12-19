@@ -3,7 +3,7 @@ import { names, cards } from "./rules.mjs";
 export const art = (c) =>
   `<img draggable=false src="card-${c}.png" alt="${cards[c][0]}">`;
 export const aimed = (c) => [2, 6, 7].includes(c);
-export function layout(g, i, fig, host = !i) {
+export function layout(g, i, fig, host = !i, quick = false) {
   const me = g.players[i],
     mine = g.turn === i,
     won = g.winner !== null;
@@ -26,7 +26,7 @@ export function layout(g, i, fig, host = !i) {
   return `<div class="board size${g.players.length}">${seats}
  <button class="pile draw" data-op=draw aria-label="Rút bài" ${locked ? "disabled" : ""}><img src="card-11.png"><b>${g.remaining}</b></button>
  <button class="pile discard" data-op=discard aria-label="Bài đã đánh" ${g.discard.length ? "" : "disabled"}>${g.discard.length ? art(g.discard.at(-1)) : ""}<b>${g.discard.length}</b></button>
- <div class=center>${won ? (host ? '<button class=primary data-op=replay aria-label="Chơi lại">Chơi lại</button>' : "") : g.pending && mine ? '<button class=primary data-op=place aria-label="Đặt lại Mèo Bùm">🐾 ↧</button>' : ""}</div>
+ <div class=center>${won ? (quick ? "<button class=primary data-op=again>Ghép trận mới</button>" : host ? '<button class=primary data-op=replay aria-label="Chơi lại">Chơi lại</button>' : "") : g.pending && mine ? '<button class=primary data-op=place aria-label="Đặt lại Mèo Bùm">🐾 ↧</button>' : ""}</div>
  <button hidden data-op=cancel aria-label="Hủy">×</button>
  </div>
  <div class=line><button data-op=log aria-label="Lịch sử">☷</button>${g.peek ? '<button data-op=peek aria-label="Xem lại">◉</button>' : ""}</div>
