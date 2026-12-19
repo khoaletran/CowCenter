@@ -1,3 +1,4 @@
+import { setupMusic } from "./music.mjs";
 import { layout, art, aimed, installDrag } from "./board.mjs";
 import { names, ids, cards } from "./rules.mjs";
 const $ = (s) => document.querySelector(s),
@@ -6,12 +7,14 @@ const $ = (s) => document.querySelector(s),
 let invitation,
   state,
   selected = Number(localStorage.getItem("cow.id")),
-  sound = true,
+  sound = localStorage.getItem("cow.effects") !== "off",
   ctx,
   busy = false,
   notice,
   fx,
   epoch = 0;
+setupMusic($("#music"), () => (ctx ??= new AudioContext()));
+$("#audio").setAttribute("aria-pressed", String(sound));
 function ping(f = 470) {
   if (!sound || !navigator.userActivation.hasBeenActive) return;
   ctx ??= new AudioContext();
@@ -395,7 +398,8 @@ document.onclick = async (e) => {
   if (!b && main.classList.contains("targeting")) clear();
   if (!b || busy) return;
   let { op, pick, index, target } = b.dataset;
-  ping();
+  if (b.id === "music") return;
+  if (b.id !== "audio") ping();
   if (b.id === "lens")
     b.setAttribute(
       "aria-pressed",
@@ -403,7 +407,9 @@ document.onclick = async (e) => {
     );
   if (b.id === "audio") {
     sound = !sound;
-    b.textContent = sound ? "♫" : "× ♫";
+    localStorage.setItem("cow.effects", sound ? "on" : "off");
+    b.setAttribute("aria-pressed", String(sound));
+    if (sound) ping();
   }
   if (b.id === "help")
     modal(

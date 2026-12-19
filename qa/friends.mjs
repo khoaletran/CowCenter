@@ -20,12 +20,27 @@ try {
       console.log(m.text().slice(0, 160));
   });
   page.setDefaultTimeout(20000);
+  await page.addInitScript(() => {
+    window.loops = [];
+    const start = AudioBufferSourceNode.prototype.start;
+    AudioBufferSourceNode.prototype.start = function (...args) {
+      if (this.loop) window.loops.push(this.buffer.duration);
+      return start.apply(this, args);
+    };
+  });
   await page.goto(base);
   await page.waitForSelector(".live");
   await page.screenshot({ path: ".qa-newmenu.jpg" });
   await page.fill("#nickname", "Nguyễn Hoàng Anh");
   await page.click('[data-step="-1"]');
+  await page.waitForFunction(() =>
+    window.loops.some((seconds) => Math.abs(seconds - 80) < 0.1),
+  );
+  await page.click("#music");
+  assert.equal(await page.getAttribute("#audio", "aria-pressed"), "true");
   await page.reload();
+  assert.equal(await page.getAttribute("#music", "aria-pressed"), "false");
+  await page.click("#music");
   assert.equal(await page.inputValue("#nickname"), "Nguyễn Hoàng Anh");
   assert.equal(await page.locator(".model b").innerText(), "Khoai");
   await page.click('[data-pick="0"]');
@@ -54,6 +69,9 @@ try {
   }
   await page.getByText("Bắt đầu · 5 người").click();
   await page.waitForSelector(".size5");
+  await page.waitForFunction(() =>
+    window.loops.some((seconds) => Math.abs(seconds - 68.57) < 0.1),
+  );
   const cards = () =>
     page
       .locator(".hand button")

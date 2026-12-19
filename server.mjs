@@ -45,6 +45,7 @@ http
           mjs: "text/javascript",
           css: "text/css",
           html: "text/html",
+          mp3: "audio/mpeg",
           png: "image/png",
           glb: "model/gltf-binary",
           woff2: "font/woff2",
