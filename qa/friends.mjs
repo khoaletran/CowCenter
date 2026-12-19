@@ -67,13 +67,16 @@ try {
   await page.getByText("Đại Ca", { exact: false }).first().waitFor();
   const code = new URL(page.url()).searchParams.get("room");
   assert(await page.isDisabled("[data-op=start]"));
+  const guests = [];
   for (let id = 1; id < 5; id++) {
     const r = await fetch(base + "api", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({ code, op: "join", id: 0 }),
     });
-    assert.equal((await r.json()).i, id);
+    const guest = await r.json();
+    guests.push(guest.token);
+    assert.equal(guest.i, id);
   }
   await page.getByText("Bắt đầu · 5 người").click();
   await page.waitForSelector(".size5");
@@ -180,6 +183,33 @@ try {
   });
   console.log("Head error (rad)", angles);
   assert(angles.every((v) => Math.abs(v) < 0.27));
+  await Promise.all(
+    guests.map((token) =>
+      fetch(base + "api", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ op: "leave", token, code }),
+      }),
+    ),
+  );
+  await page.waitForSelector(".results");
+  await page.waitForTimeout(950);
+  await page.screenshot({ path: ".qa-end.jpg" });
+  await page.click(".results [data-op=again]");
+  await page.getByText("Hủy ghép trận").click();
+  const peaks = await page.evaluate(async () => {
+    const { cardSound } = await import("/effects.mjs");
+    const peaks = [];
+    for (let k = 0; k < 11; k++) {
+      const ctx = new OfflineAudioContext(2, 64000, 32000);
+      cardSound(ctx, k, 1.2);
+      const result = await ctx.startRendering();
+      peaks.push(Math.max(...result.getChannelData(0).map(Math.abs)));
+    }
+    return peaks;
+  });
+  console.log("Sound peaks", peaks);
+  assert(peaks.every((x) => x > 0.01 && x < 1));
   status = 0;
 } finally {
   await browser.close();

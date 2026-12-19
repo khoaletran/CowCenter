@@ -380,27 +380,6 @@ dialog:has(.insertDeck) br {
 .match:has(.champion) :is(.hand, .pile, .seat b) {
   visibility: hidden;
 }
-.live .match:has(.champion) .center {
-  top: 80%;
-}
-.match:has(.champion) .center button {
-  min-width: 152px;
-  min-height: 48px;
-  font-size: 21px;
-  animation: replay-in 0.33s 1.2s both ease-out;
-}
-@keyframes replay-in {
-  from {
-    opacity: 0;
-    transform: translateY(12px);
-    visibility: hidden;
-  }
-  to {
-    opacity: 1;
-    transform: none;
-    visibility: visible;
-  }
-}
 /* Daylight table */
 .live:has(.match):after {
   background: radial-gradient(ellipse at center, transparent 68%, #86401c1f);
@@ -938,5 +917,65 @@ header nav :is(#music, #audio)[aria-pressed="false"]::after {
   }
   #home {
     padding-inline: 3px;
+  }
+}
+
+.match .results {
+  position: absolute;
+  z-index: 8;
+  bottom: calc(14px + env(safe-area-inset-bottom, 0px));
+  width: min(94vw, 410px);
+  left: 50%;
+  transform: translateX(-50%);
+  display: grid;
+  grid-template-columns: 1.35fr 1fr;
+  gap: 8px;
+  background: #fff3d9;
+  border: 3px solid #543020;
+  box-shadow: 0 5px #543020;
+  padding: 12px;
+  border-radius: 24px;
+}
+.results :is(h2, p, .primary) {
+  grid-column: 1/-1;
+}
+.results h2 {
+  font-size: clamp(18px, 5vw, 24px);
+  overflow-wrap: anywhere;
+}
+.results p {
+  font-size: 15px;
+}
+.results button {
+  min-height: 44px;
+  font-size: 16px;
+  padding: 7px 4px;
+  background: #ffda9d;
+}
+.results button.primary {
+  background: #ff613f;
+  font-size: 19px;
+  margin-bottom: 4px;
+}
+.match:has(.results) .line {
+  top: 74px;
+  bottom: auto;
+}
+@media (orientation: landscape) and (max-height: 520px) {
+  .match .results {
+    width: 42vw;
+    left: auto;
+    right: 10px;
+    transform: none;
+    gap: 4px;
+    padding: 8px;
+  }
+  .results button,
+  .results button.primary {
+    font-size: 14px;
+  }
+  .match:has(.results) .line {
+    right: auto;
+    left: 10px;
   }
 }

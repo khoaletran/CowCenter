@@ -1,3 +1,4 @@
+import { cardSound } from "./effects.mjs";
 import { setupMusic } from "./music.mjs";
 import { layout, art, aimed, installDrag } from "./board.mjs";
 import { names, ids, cards } from "./rules.mjs";
@@ -15,9 +16,10 @@ let invitation,
   epoch = 0;
 setupMusic($("#music"), () => (ctx ??= new AudioContext()));
 $("#audio").setAttribute("aria-pressed", String(sound));
-function ping(f = 470) {
+function ping(f = 470, seconds) {
   if (!sound || !navigator.userActivation.hasBeenActive) return;
   ctx ??= new AudioContext();
+  if (seconds !== undefined) return cardSound(ctx, f, seconds);
   const now = ctx.currentTime;
   const bell = f === 970 || f === 1120;
   const swish = [245, 356, 412, 580, 680, 147, 76].includes(f);
@@ -102,6 +104,29 @@ function menu() {
     }
   };
 }
+function results() {
+  const { g, i, solo, rematch: r } = state;
+  const winner = g.winner;
+  const accepted = r?.ready.includes(i);
+  const inviter = r?.ready[0];
+  const action = solo
+    ? "Chơi lại với bot"
+    : accepted
+      ? "Đã nhận lời"
+      : inviter != null
+        ? "Chơi tiếp cùng nhóm"
+        : r?.total === 1
+          ? "Về sảnh cũ"
+          : "Mời cả bàn chơi tiếp";
+  const info =
+    inviter == null
+      ? ""
+      : `<p>${accepted ? "Chờ phản hồi" : g.players[inviter].label + " mời chơi tiếp"} · ${r.ready.length}/${r.total} · ${r.remaining}s</p>`;
+  return `<section class=results><h2>🏆 ${winner === i ? "Bạn thắng!" : g.players[winner].label + " thắng!"}</h2>${info}
+ <button class=primary data-op=replay ${accepted ? "disabled" : ""}>${action}</button>
+ <button data-op=again>Ghép trận mới</button>
+ <button data-op=leave>Rời bàn</button></section>`;
+}
 function render() {
   let { g, order, i, code } = state;
   if (!g) {
@@ -123,7 +148,7 @@ function render() {
     editing = false;
   }
   main.className = "match";
-  main.innerHTML = layout(g, i, fig, state.host, state.quick);
+  main.innerHTML = layout(g, i, fig) + (g.winner != null ? results() : "");
   fx?.sync(g, i);
   if (g.winner != null) {
     [523, 659, 784, 1046].forEach((n, j) => setTimeout(() => ping(n), 140 * j));
@@ -183,10 +208,23 @@ function clear() {
 }
 installDrag(main, choose, clear, play);
 async function present(prior, data, e) {
-  if (!fx || !data.g || !prior?.g || data.g.version <= prior.g.version) return;
+  if (!data.g || !prior?.g || data.g.version <= prior.g.version) return;
   let events = data.g.events.filter((x) => x.version > prior.g.version);
   // The reply includes the full state. Catch up directly after a network stall.
-  if (!events.length || events.length > 1 || data.g.event == null) return;
+  if (!events.length || data.g.event == null || document.hidden) return;
+  if (
+    !fx ||
+    events.length > 1 ||
+    matchMedia("(prefers-reduced-motion: reduce)").matches
+  ) {
+    const event = events.at(-1);
+    if (event.boom) {
+      ping(0, 0.68);
+      if (event.saved) setTimeout(() => ping(1, 0.65), 320);
+    } else if (event.card != null) ping(event.card, 0.85);
+    else if (event.draw) ping(245);
+    return;
+  }
   busy = true;
   clear();
   main.inert = true;
@@ -276,6 +314,7 @@ async function api(op, more = {}) {
       (busy ||
         (state &&
           state.g?.version === data.g?.version &&
+          JSON.stringify(state.rematch) === JSON.stringify(data.rematch) &&
           state.seconds === data.seconds &&
           state.hostIndex === data.hostIndex &&
           state.labels?.join() === data.labels?.join() &&
@@ -298,7 +337,29 @@ async function api(op, more = {}) {
     }
     await present(prior, data, e);
     if (epoch !== e || state !== prior) return;
+    const voting =
+      prior?.g?.winner != null &&
+      data.g?.winner != null &&
+      prior.g.version === data.g.version;
     state = data;
+    if (voting) {
+      if (
+        prior.rematch?.remaining &&
+        data.rematch?.remaining &&
+        prior.rematch.ready.join() === data.rematch.ready.join() &&
+        prior.rematch.total === data.rematch.total
+      ) {
+        const line = main.querySelector(".results p");
+        if (line)
+          line.textContent = line.textContent.replace(
+            /\d+s$/,
+            data.rematch.remaining + "s",
+          );
+        return;
+      }
+      main.querySelector(".results").outerHTML = results();
+      return;
+    }
     if (!prior || op === "profile") {
       editing = false;
       nickname = data.nickname || "";

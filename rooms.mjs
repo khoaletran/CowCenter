@@ -32,7 +32,25 @@ export function createRooms(clock = Date.now) {
       if (waiting === r) waiting = null;
     }
   }
+  function settle(r, now) {
+    if (!r.inviteUntil) return;
+    const seated = r.users.filter((u) => !u.left && now - u.last < 60000);
+    const ready = seated.filter((u) => u.ready);
+    if (!ready.length) {
+      r.inviteUntil = null;
+      return;
+    }
+    if (ready.length < seated.length && now < r.inviteUntil) return;
+    r.users = ready;
+    for (const u of ready) u.ready = false;
+    r.inviteUntil = null;
+    r.serial = r.game.version;
+    r.game = null;
+    r.quick = false;
+    if (!ready.includes(r.host)) r.host = ready[0];
+  }
   function maintain(r, now) {
+    settle(r, now);
     if (r.quick && !r.game) return match(r, now);
     const g = r.game;
     if (!g) r.users = r.users.filter((u) => !u.left && now - u.last < 60000);
@@ -135,7 +153,16 @@ export function createRooms(clock = Date.now) {
       maintain(r, now);
       return { left: true };
     }
-    if (op === "replay" || op === "start" || op === "solo") {
+    if (op === "replay" && !r.solo) {
+      if (
+        r.game?.winner == null ||
+        (version != null && version !== r.game.version)
+      )
+        throw Error("Ván đã thay đổi");
+      u.ready = true;
+      r.inviteUntil ??= now + 30000;
+      settle(r, now);
+    } else if (op === "replay" || op === "start" || op === "solo") {
       if (r.quick) throw Error("Trận ghép tự động bắt đầu");
       if (u !== r.host) throw Error("Chỉ chủ phòng có thể bắt đầu");
       if (op === "replay") {
@@ -164,6 +191,16 @@ export function createRooms(clock = Date.now) {
     return {
       code,
       token: u.token,
+      rematch:
+        g?.winner != null && !r.solo
+          ? {
+              remaining: r.inviteUntil
+                ? Math.ceil((r.inviteUntil - now) / 1000)
+                : null,
+              ready: r.users.flatMap((x, j) => (x.ready && !x.left ? [j] : [])),
+              total: r.users.filter((x) => !x.left).length,
+            }
+          : null,
       host: r.host === u,
       hostIndex: r.users.indexOf(r.host),
       solo: r.solo,

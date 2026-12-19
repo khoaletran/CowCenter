@@ -5,7 +5,7 @@ Dùng Node.js 24. Trên Windows mở Choi-Meo-No.cmd để vào game. Đóng c�
 Hoặc chạy `npm ci`, `npm start` và mở http://127.0.0.1:3457/. Chạy `npm test` để kiểm tra luật chơi.
 
 ## Chơi
-Chọn Bơ, Mỡ, Bánh Mì, Sữa hoặc Khoai. Chơi ngay ghép người thật, chờ 10 giây từ người thứ hai hoặc bắt đầu ngay khi đủ 5. Mọi người có thể dùng cùng nhân vật. Tên trùng được thêm số ghế. Chơi với bot mở bàn 4 người. Phòng bạn bè nhận 2–5 người qua link hoặc mã, mỗi người tự chọn nhân vật. Chủ phòng bấm Bắt đầu để chia 24, 32, 40 hoặc 50 lá theo số ghế. Chơi lại đưa cả nhóm về sảnh cùng mã.
+Chọn Bơ, Mỡ, Bánh Mì, Sữa hoặc Khoai. Chơi ngay ghép người thật, chờ 10 giây từ người thứ hai hoặc bắt đầu ngay khi đủ 5. Mọi người có thể dùng cùng nhân vật. Tên trùng được thêm số ghế. Chơi với bot mở bàn 4 người. Phòng bạn bè nhận 2–5 người qua link hoặc mã, mỗi người tự chọn nhân vật. Chủ phòng bấm Bắt đầu để chia 24, 32, 40 hoặc 50 lá theo số ghế. Sau ván, bất kỳ người chơi nào cũng có thể mời nhóm chơi tiếp. Khi mọi người đã trả lời hoặc hết 30 giây, những người nhận lời trở về sảnh cùng mã. Bạn cũng có thể ghép trận mới hoặc rời bàn. Nút loa điều khiển tiếng lá bài, nút nốt nhạc điều khiển nhạc nền.
 
 Mỗi người có 1 Nồi Cơm và 4 lá hành động. Chơi tùy số lá rồi rút hoặc dùng lá kết thúc lượt. Rút Mèo Bùm sẽ tự dùng Nồi Cơm để đặt lại Mèo Bùm ở vị trí bí mật. Không còn Nồi Cơm thì bị loại. Người cuối cùng thắng.
 

@@ -367,6 +367,14 @@ export async function stage({ world, camera }, loader, master) {
             sound(f);
           }
         };
+        if (
+          typeof k === "number" &&
+          u >= (k === 0 ? 0.68 : k === 10 ? 0.16 : 0.29) &&
+          !cues.has(step)
+        ) {
+          cues.add(step);
+          sound(k, length / 1000);
+        }
         const fly = (
           index,
           c,
@@ -508,28 +516,15 @@ export async function stage({ world, camera }, loader, master) {
                   1 + 0.31 * point,
                 );
               }
-              if (k === 5) {
-                cue(0.31, 156);
-                cue(0.81, 129);
-              }
+
               if (v > 0.47) turn = e.next;
             }
-            if (k === 7) {
-              cue(0.49, 970);
-              cue(0.72, 1120);
-            }
+
             if (k === 9 && v > 0.54) {
               direction = e.direction;
-              cue(0.62, 346);
             }
-            if (k === 3) cue(0.67, 890);
-            if (k === 4) {
-              cue(0.32, 412);
-              cue(0.47, 356);
-              cue(0.63, 412);
-            }
+
             if (k === 2) {
-              cue(0.6, 680);
               const trip = Math.sin(pi * smooth(v));
               o.position.lerp(to, 0.74 * trip);
               o.position.y = 1.33 + 0.1 * Math.abs(Math.sin(v * 20));
@@ -635,7 +630,7 @@ export async function stage({ world, camera }, loader, master) {
               if (!e.saved && v > 0.71) {
                 const f = (v - 0.71) / 0.29;
                 o.visible = false;
-                cue(0.75, 76);
+
                 d.out = e.actor;
                 d.drop = f;
                 d.actionTime = now - 800 * f;
@@ -663,8 +658,7 @@ export async function stage({ world, camera }, loader, master) {
                   );
                 });
               }
-              cue(0.5, 760);
-              cue(0.57, 190);
+
               const black = toys[0];
               black.at(0.65);
               black.holder.position.set(0.97, 1.32, 0.78);

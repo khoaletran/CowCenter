@@ -214,3 +214,63 @@ test("Đánh bài báo ngay cho đúng phòng, hủy chờ và giữ kín tay b�
   assert.equal(received.g.players[0].hand, undefined);
   assert.equal(watch(request, received, send), false);
 });
+function finished(quick = false) {
+  let now = 0;
+  const { api, tick } = createRooms(() => now);
+  const a = api({ op: quick ? "quick" : "create", id: 0 });
+  const b = api({ op: quick ? "quick" : "join", id: 1, code: a.code });
+  const call = (u, op = "poll", more = {}) =>
+    api({ op, code: u.code, token: u.token, ...more });
+  if (quick) {
+    now = 5000;
+    call(a);
+    call(b);
+    now = 10000;
+    tick();
+  } else call(a, "start");
+  for (let n = 0; n < 160; n++) {
+    const { g } = call(a);
+    if (g.winner != null)
+      return {
+        a,
+        b,
+        call,
+        advance: (ms) => {
+          now += ms;
+          tick();
+        },
+      };
+    call([a, b][g.turn], "move", {
+      version: g.version,
+      ...(g.pending ? { position: 0 } : { draw: true }),
+    });
+  }
+  assert.fail("Ván chưa kết thúc");
+}
+for (const quick of [false, true])
+  test("Mời lại và nhận lời giữ mã, bàn " + (quick ? "ghép" : "bạn bè"), () => {
+    const { a, b, call } = finished(quick);
+    const invite = call(b, "replay");
+    assert.deepEqual(invite.rematch.ready, [1]);
+    assert.equal(call(a).rematch.remaining, 30);
+    const lobby = call(a, "replay");
+    assert.equal(lobby.code, a.code);
+    assert.equal(lobby.quick, false);
+    assert.equal(lobby.g, null);
+    assert.equal(call(a, "start").g.remaining, 14);
+  });
+test("Hết giờ mời chỉ giữ người đồng ý", () => {
+  const { a, b, call, advance } = finished();
+  call(b, "replay");
+  advance(30000);
+  assert.deepEqual(call(b).order, [1]);
+  assert(call(b).host);
+  assert.throws(() => call(a));
+});
+test("Rời bàn khi được mời không giữ ghế", () => {
+  const { a, b, call } = finished();
+  call(a, "replay");
+  call(b, "leave");
+  assert.deepEqual(call(a).order, [0]);
+  assert.equal(call(a).g, null);
+});
