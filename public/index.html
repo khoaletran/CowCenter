@@ -1,0 +1,42 @@
+<!doctype html>
+<html lang="vi">
+  <meta charset="utf-8" /><meta
+    name="viewport"
+    content="width=device-width, initial-scale=1, viewport-fit=cover"
+  /><title>Bàn Bông Bùm! · CowCenter</title>
+  <link rel="stylesheet" href="style.css" /><link
+    rel="stylesheet"
+    href="play.css"
+  /><link rel="icon" href="mo.png" />
+  <script type="importmap">
+    { "imports": { "three": "/three.js" } }
+  </script>
+  <header>
+    <button id="home"><img src="bo.png" />CowCenter</button>
+    <nav>
+      <button
+        id="lens"
+        aria-label="Đổi góc nhìn"
+        title="Đổi góc nhìn"
+        aria-pressed="false"
+      >
+        <svg
+          viewBox="0 0 24 24"
+          fill="none"
+          stroke="currentColor"
+          stroke-width="2"
+        >
+          <path d="M2 12 Q12 -3 22 12 Q12 27 2 12Z" />
+          <circle cx="12" cy="12" r="3" />
+        </svg>
+      </button>
+      <button id="audio" aria-label="Âm thanh">♫</button
+      ><button id="help"><span aria-label="Cách chơi">?</span></button>
+    </nav>
+  </header>
+  <main></main>
+  <canvas></canvas>
+  <dialog></dialog>
+  <aside></aside>
+  <script type="module" src="app.mjs"></script>
+</html>

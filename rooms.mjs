@@ -1,0 +1,114 @@
+import { randomBytes } from "node:crypto";
+import { start, act, bot, view, forfeit } from "./game.mjs";
+import { ids } from "./public/rules.mjs";
+const characters = ids.map((_, i) => i);
+export function createRooms(clock = Date.now) {
+  const rooms = new Map();
+  function maintain(r, now) {
+    const g = r.game;
+    if (!g) r.users = r.users.filter((u) => !u.left && now - u.last < 60000);
+    const online = (u) => !u.left && now - u.last < 12000;
+    if (!r.users.some((u) => u === r.host && online(u)))
+      r.host = r.users.find(online) ?? r.users.find((u) => !u.left);
+    if (!g || g.winner !== null) return;
+    const u = r.users[g.turn];
+    if (!u && r.solo) {
+      const delay = g.event?.boom
+        ? 4900
+        : g.event?.card === 8
+          ? 2950
+          : g.event?.card != null
+            ? 2480
+            : 1500;
+      if (now - r.since >= delay) {
+        bot(g);
+        r.since = now;
+      }
+    } else if (u && now - Math.max(u.last, r.since) >= 60000) {
+      forfeit(g, g.turn);
+      r.since = now;
+    }
+  }
+  function tick() {
+    const now = clock();
+    for (const [code, r] of rooms) {
+      maintain(r, now);
+      if (
+        !r.users.length ||
+        r.users.every((u) => u.left) ||
+        now - r.last > 1800000
+      )
+        rooms.delete(code);
+    }
+  }
+  function api({ op, code, token, id, version, ...move }) {
+    const now = clock();
+    let r = rooms.get(code);
+    if (op === "create" || op === "solo") {
+      do code = randomBytes(4).toString("hex").toUpperCase();
+      while (rooms.has(code));
+      r = { users: [], solo: op === "solo", last: now, serial: 0 };
+    }
+    if (!r) throw Error("Không tìm thấy phòng");
+    maintain(r, now);
+    let u = r.users.find((x) => !x.left && x.token === token);
+    if (!u && ["join", "create", "solo", "inspect"].includes(op)) {
+      if (r.game) throw Error("Phòng đang chơi. Hãy chờ ván sau.");
+      if (r.users.length >= 5) throw Error("Phòng đã đủ 5 người");
+      const taken = r.users.map((x) => x.id);
+      if (op === "inspect") return { code, taken };
+      if (!characters.includes(id) || taken.includes(id))
+        throw Error("Nhân vật đã có người chọn");
+      u = { token: randomBytes(18).toString("hex"), id, last: now };
+      r.users.push(u);
+      r.host ??= u;
+      rooms.set(code, r);
+    }
+    if (!u) throw Error("Phiên chơi đã hết");
+    u.last = r.last = now;
+    if (op === "leave") {
+      u.left = true;
+      if (r.game) {
+        const j = r.users.indexOf(u);
+        const active = r.game.turn === j;
+        forfeit(r.game, j);
+        if (active) r.since = now;
+      }
+      maintain(r, now);
+      return { left: true };
+    }
+    if (op === "replay" || op === "start" || op === "solo") {
+      if (u !== r.host) throw Error("Chỉ chủ phòng có thể bắt đầu");
+      if (op === "replay") {
+        if (r.game?.winner == null) throw Error("Ván chưa kết thúc");
+        r.serial = r.game.version;
+        r.game = null;
+        maintain(r, now);
+      } else if (r.game) throw Error("Ván đã bắt đầu");
+      if (op !== "replay" || r.solo) {
+        const order = r.users.map((x) => x.id);
+        if (r.solo)
+          order.push(...characters.filter((x) => x !== u.id).slice(0, 3));
+        if (order.length < 2) throw Error("Cần ít nhất 2 người");
+        r.game = start(order);
+        r.game.version = r.serial + 1;
+        r.since = now;
+      }
+    }
+    const g = r.game,
+      i = r.users.indexOf(u);
+    if (op === "move" && g && version === g.version && act(g, i, move))
+      r.since = now;
+    return {
+      code,
+      token: u.token,
+      host: r.host === u,
+      hostIndex: r.users.indexOf(r.host),
+      solo: r.solo,
+      i,
+      order: r.users.map((x) => x.id),
+      g: g && view(g, i),
+    };
+  }
+  return { api, tick };
+}
